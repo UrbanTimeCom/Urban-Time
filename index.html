@@ -240,46 +240,67 @@
        ============================================================ -->
   <div id="mode-screen" class="hidden">
     <div class="mode-wrap">
-      <div class="d-flex justify-content-between align-items-center mb-5">
+      <header class="mode-topbar">
         <div class="d-flex align-items-center gap-2">
           <span class="ut-brand-badge"><i class="bi bi-calendar2-check-fill"></i></span>
-          <span class="fw-bold" style="letter-spacing:-0.02em;">UrbanTime</span>
+          <div class="lh-1">
+            <span class="fw-bold d-block text-nowrap" style="font-size: 1.05rem; letter-spacing: -0.02em;">UrbanTime</span>
+            <small class="text-body-secondary text-nowrap d-none d-xl-block" style="font-size: 0.72rem;">Reserva. Organiza. Crece.</small>
+          </div>
         </div>
         <button onclick="handleLogout()" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
           <i class="bi bi-box-arrow-right me-1"></i> Cerrar sesión
         </button>
+      </header>
+
+      <div class="mode-hero text-center">
+        <span class="ut-tag mb-3"><i class="bi bi-compass"></i> Selecciona tu espacio</span>
+        <h1 class="mode-title mb-2">Hola, <span id="mode-user-name">👋</span></h1>
+        <p class="mode-subtitle text-body-secondary mb-0">¿Cómo quieres usar UrbanTime hoy? Puedes cambiar de modo cuando quieras.</p>
       </div>
 
-      <div class="text-center mb-5">
-        <h1 class="fw-bold mb-2" style="letter-spacing:-0.03em;">Hola, <span id="mode-user-name">👋</span></h1>
-        <p class="text-body-secondary mb-0">¿Cómo quieres usar UrbanTime hoy? Puedes cambiar de modo cuando quieras.</p>
-      </div>
-
-      <div class="row g-4 justify-content-center">
+      <div class="row g-4 justify-content-center align-items-stretch">
         <div class="col-md-6 col-xl-5">
           <button type="button" onclick="enterMode('cliente')" class="mode-card w-100 text-start">
-            <span class="mode-icon"><i class="bi bi-person"></i></span>
-            <h3 class="fw-bold fs-5 mb-1">Soy usuario</h3>
-            <p class="text-body-secondary small mb-3">Quiero reservar un turno en una barbería o salón de belleza.</p>
-            <ul class="mode-list">
-              <li><i class="bi bi-geo-alt"></i> Busca en el mapa o con código del local</li>
-              <li><i class="bi bi-scissors"></i> Elige servicio y barbero/estilista</li>
-              <li><i class="bi bi-calendar-check"></i> Reserva y administra tus citas</li>
-            </ul>
-            <span class="mode-cta">Entrar como usuario <i class="bi bi-arrow-right"></i></span>
+            <div>
+              <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                <span class="mode-icon mb-0"><i class="bi bi-person"></i></span>
+                <span class="ut-tag">Para clientes</span>
+              </div>
+              <h3 class="mode-card-title mb-2">Soy usuario</h3>
+              <p class="text-body-secondary small mb-4">Quiero reservar un turno en una barbería o salón de belleza cerca de mí.</p>
+              <ul class="mode-list">
+                <li><i class="bi bi-geo-alt"></i><span>Busca en el mapa o con código del local</span></li>
+                <li><i class="bi bi-scissors"></i><span>Elige servicio y barbero/estilista</span></li>
+                <li><i class="bi bi-calendar-check"></i><span>Reserva y administra tus citas</span></li>
+              </ul>
+            </div>
+            <span class="mode-cta">
+              <span>Entrar como usuario</span>
+              <i class="bi bi-arrow-right"></i>
+            </span>
           </button>
         </div>
+
         <div class="col-md-6 col-xl-5">
           <button type="button" onclick="enterMode('negocio')" class="mode-card w-100 text-start">
-            <span class="mode-icon"><i class="bi bi-shop"></i></span>
-            <h3 class="fw-bold fs-5 mb-1">Soy prestador de servicio</h3>
-            <p class="text-body-secondary small mb-3">Tengo una barbería, salón de belleza o estética y quiero organizar mi agenda.</p>
-            <ul class="mode-list">
-              <li><i class="bi bi-calendar-week"></i> Agenda de citas en tiempo real</li>
-              <li><i class="bi bi-people"></i> Equipo, servicios y precios</li>
-              <li><i class="bi bi-qr-code"></i> Código único para tus clientes</li>
-            </ul>
-            <span class="mode-cta">Entrar como prestador <i class="bi bi-arrow-right"></i></span>
+            <div>
+              <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                <span class="mode-icon mb-0"><i class="bi bi-shop"></i></span>
+                <span class="ut-tag">Para negocios</span>
+              </div>
+              <h3 class="mode-card-title mb-2">Soy prestador de servicio</h3>
+              <p class="text-body-secondary small mb-4">Tengo una barbería, salón de belleza o estética y quiero organizar mi agenda.</p>
+              <ul class="mode-list">
+                <li><i class="bi bi-calendar-week"></i><span>Agenda de citas en tiempo real</span></li>
+                <li><i class="bi bi-people"></i><span>Equipo, servicios y precios</span></li>
+                <li><i class="bi bi-qr-code"></i><span>Código único para tus clientes</span></li>
+              </ul>
+            </div>
+            <span class="mode-cta">
+              <span>Entrar como prestador</span>
+              <i class="bi bi-arrow-right"></i>
+            </span>
           </button>
         </div>
       </div>
@@ -293,58 +314,58 @@
 
     <!-- NAVBAR SUPERIOR LIMPIA -->
     <nav class="ut-navbar sticky-top">
-      <div class="container-xxl px-3 px-lg-4 d-flex align-items-center justify-content-between">
+      <div class="container-xxl px-3 px-lg-4 d-flex align-items-center justify-content-between gap-3">
         <!-- Marca -->
-        <a href="#" onclick="goHomeWorkspace(); return false;" class="text-decoration-none text-reset d-flex align-items-center gap-2">
+        <a href="#" onclick="goHomeWorkspace(); return false;" class="text-decoration-none text-reset d-flex align-items-center gap-2 flex-shrink-0">
           <span class="ut-brand-badge">
             <i class="bi bi-calendar2-check-fill"></i>
           </span>
           <div class="lh-1">
-            <span class="fw-bold d-block" style="font-size: 1.05rem; letter-spacing: -0.02em;">UrbanTime</span>
-            <small class="text-body-secondary" style="font-size: 0.72rem;">Reserva. Organiza. Crece.</small>
+            <span class="fw-bold d-block text-nowrap" style="font-size: 1.05rem; letter-spacing: -0.02em;">UrbanTime</span>
+            <small class="text-body-secondary text-nowrap d-none d-xl-block" style="font-size: 0.72rem;">Reserva. Organiza. Crece.</small>
           </div>
         </a>
 
         <!-- Navegación Central (Cliente) -->
         <div id="client-top-tabs" class="d-none d-lg-flex align-items-center gap-1 bg-body-secondary p-1 rounded-pill">
-          <button id="tab-cli-explorar" onclick="switchClientView('explorar')" class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold">
+          <button id="tab-cli-explorar" onclick="switchClientView('explorar')" class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-geo-alt me-1"></i> Explorar y Mapa
           </button>
-          <button id="tab-cli-reservar" onclick="switchClientView('reservar')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold">
+          <button id="tab-cli-reservar" onclick="switchClientView('reservar')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-calendar3 me-1"></i> Agendar Cita
           </button>
-          <button id="tab-cli-citas" onclick="switchClientView('citas')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold">
+          <button id="tab-cli-citas" onclick="switchClientView('citas')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-calendar-check me-1"></i> Mis Citas
           </button>
-          <button id="tab-cli-perfil" onclick="switchClientView('perfil')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold">
+          <button id="tab-cli-perfil" onclick="switchClientView('perfil')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-person-badge me-1"></i> Mi Perfil
           </button>
         </div>
 
         <!-- Navegación Central (Negocio) -->
         <div id="owner-top-tabs" class="d-none align-items-center gap-1 bg-body-secondary p-1 rounded-pill">
-          <button id="tab-own-resumen" onclick="switchOwnerView('resumen')" class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold">
+          <button id="tab-own-resumen" onclick="switchOwnerView('resumen')" class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-grid-1x2 me-1"></i> Resumen
           </button>
-          <button id="tab-own-agenda" onclick="switchOwnerView('agenda')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold">
+          <button id="tab-own-agenda" onclick="switchOwnerView('agenda')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-calendar-week me-1"></i> Agenda
           </button>
-          <button id="tab-own-equipo" onclick="switchOwnerView('equipo')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold">
-            <i class="bi bi-people me-1"></i> Barberos / Estilistas
+          <button id="tab-own-equipo" onclick="switchOwnerView('equipo')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
+            <i class="bi bi-people me-1"></i> Equipo
           </button>
-          <button id="tab-own-servicios" onclick="switchOwnerView('servicios')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold">
+          <button id="tab-own-servicios" onclick="switchOwnerView('servicios')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-scissors me-1"></i> Servicios
           </button>
-          <button id="tab-own-horarios" onclick="switchOwnerView('horarios')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold">
-            <i class="bi bi-clock me-1"></i> Horarios y Local
+          <button id="tab-own-horarios" onclick="switchOwnerView('horarios')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
+            <i class="bi bi-clock me-1"></i> Horarios
           </button>
         </div>
 
         <!-- Controles Derechos -->
-        <div class="d-flex align-items-center gap-2 gap-md-3">
-          <button onclick="showModeHub()" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold d-flex align-items-center gap-1" id="switch-role-btn">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <button onclick="showModeHub()" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold d-flex align-items-center gap-1 text-nowrap" id="switch-role-btn">
             <i class="bi bi-arrow-left-right"></i>
-            <span id="switch-role-label">Cambiar de modo</span>
+            <span id="switch-role-label"><span class="d-none d-xl-inline">Cambiar de modo</span><span class="d-xl-none">Modo</span></span>
           </button>
 
           <button class="btn-ut-icon-circle" id="themeBtn" type="button" title="Cambiar modo claro/oscuro" style="width: 34px; height: 34px;">
@@ -352,10 +373,10 @@
           </button>
 
           <!-- Info Usuario -->
-          <div class="d-none d-sm-flex align-items-center gap-2 ps-2 border-start">
+          <div class="d-none d-md-flex align-items-center gap-2 ps-2 border-start text-nowrap">
             <div class="text-end lh-1">
-              <div class="fw-bold" style="font-size: 0.82rem;" id="topbar-user-name">Usuario</div>
-              <small class="text-body-secondary" style="font-size: 0.7rem;" id="topbar-user-role">Cliente Verificado</small>
+              <div class="fw-bold text-nowrap" style="font-size: 0.82rem;" id="topbar-user-name">Usuario</div>
+              <small class="text-body-secondary text-nowrap" style="font-size: 0.7rem;" id="topbar-user-role">Cliente Verificado</small>
             </div>
             <img id="topbar-user-avatar" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80" class="rounded-circle object-fit-cover border" style="width: 34px; height: 34px;">
           </div>
@@ -375,11 +396,11 @@
           <button data-view="perfil" onclick="switchClientView('perfil')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Mi Perfil</button>
         </div>
         <div id="mobile-owner-pills" class="d-none gap-1 overflow-auto pb-1">
-          <button onclick="switchOwnerView('resumen')" class="btn btn-sm btn-dark rounded-pill px-3 flex-shrink-0">Resumen</button>
-          <button onclick="switchOwnerView('agenda')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Agenda</button>
-          <button onclick="switchOwnerView('equipo')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Equipo</button>
-          <button onclick="switchOwnerView('servicios')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Servicios</button>
-          <button onclick="switchOwnerView('horarios')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Horarios</button>
+          <button data-view="resumen" onclick="switchOwnerView('resumen')" class="btn btn-sm btn-dark rounded-pill px-3 flex-shrink-0">Resumen</button>
+          <button data-view="agenda" onclick="switchOwnerView('agenda')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Agenda</button>
+          <button data-view="equipo" onclick="switchOwnerView('equipo')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Equipo</button>
+          <button data-view="servicios" onclick="switchOwnerView('servicios')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Servicios</button>
+          <button data-view="horarios" onclick="switchOwnerView('horarios')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Horarios</button>
         </div>
       </div>
     </nav>
@@ -434,7 +455,7 @@
                 <label class="form-label fw-bold mb-1" style="font-size: 0.78rem;">Buscar establecimiento o zona</label>
                 <div class="position-relative">
                   <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-secondary"></i>
-                  <input type="text" id="search-shop-input" onkeyup="filterShops()" class="form-control ut-input-pill ps-5" placeholder="Nombre, barrio o dirección...">
+                  <input type="text" id="search-shop-input" oninput="debouncedFilterShops()" class="form-control ut-input-pill ps-5" placeholder="Nombre, barrio o dirección...">
                 </div>
               </div>
 
@@ -460,16 +481,18 @@
 
         <!-- Split-View: Mapa a la Izquierda + Cuadrícula Simétrica 2x2 a la Derecha -->
         <div class="container-xxl px-3 px-lg-4 py-4">
-          <div class="row g-4 align-items-stretch">
+          <div class="row g-4 align-items-start">
             <!-- Columna Izquierda: Mapa Interactivo -->
-            <div class="col-lg-5">
-              <div class="ut-card p-3 p-md-4 h-100 d-flex flex-column justify-content-between">
-                <div>
-                  <div class="d-flex align-items-center justify-content-between mb-3">
+            <div class="col-lg-5 ut-map-sticky-col">
+              <div class="ut-card p-3 p-md-4 d-flex flex-column justify-content-between">
+                <div class="d-flex flex-column flex-grow-1">
+                  <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
                     <span class="fw-bold d-flex align-items-center gap-2" style="font-size: 0.9rem;">
                       <i class="bi bi-geo-alt"></i> Ubicaciones disponibles
                     </span>
-                    <span class="ut-tag">Tiempo real</span>
+                    <button type="button" id="client-location-btn" onclick="requestClientLocation(false)" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" style="font-size: 0.75rem;">
+                      <i class="bi bi-crosshair me-1"></i> Usar mi ubicación
+                    </button>
                   </div>
                   <div id="client-map"></div>
                 </div>
@@ -481,6 +504,16 @@
 
             <!-- Columna Derecha: Grid Simétrico de Locales -->
             <div class="col-lg-7">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <span id="client-location-summary" class="small text-body-secondary">
+                  Ordenados por mejor calificación
+                </span>
+                <select id="sort-shops-select" onchange="filterShops()" class="form-select form-select-sm ut-input-pill w-auto" style="font-size: 0.78rem;">
+                  <option value="smart">Más cercanos y mejor recomendados</option>
+                  <option value="distance">Más cercanos primero</option>
+                  <option value="rating">Mejor calificados</option>
+                </select>
+              </div>
               <div id="shops-list-container" class="row g-3">
                 <!-- Tarjetas generadas por JS (4 locales = 2x2 perfecto) -->
               </div>
@@ -531,6 +564,7 @@
                   </div>
                 </div>
                 <div id="booking-staff-list" class="row g-2"></div>
+                <div id="booking-staff-notice" class="alert py-2 px-3 rounded-4 small d-none mt-3 mb-0"></div>
               </div>
             </div>
 
@@ -546,7 +580,7 @@
                     </div>
                   </div>
 
-                  <div class="d-flex justify-content-between align-items-center mb-3 bg-body-secondary rounded-pill px-3 py-2">
+                  <div class="d-flex justify-content-between align-items-center mb-3 bg-body-secondary rounded-pill px-3 py-2 cal-month-bar">
                     <button onclick="changeCalendarMonth(-1)" class="btn btn-sm btn-link text-reset p-0"><i class="bi bi-chevron-left"></i></button>
                     <span id="calendar-month-label" class="fw-bold small text-capitalize">Noviembre 2026</span>
                     <button onclick="changeCalendarMonth(1)" class="btn btn-sm btn-link text-reset p-0"><i class="bi bi-chevron-right"></i></button>
@@ -564,7 +598,15 @@
                   <div id="calendar-days-grid" class="cal-grid mb-4"></div>
 
                   <label class="form-label small fw-bold">Horarios disponibles:</label>
-                  <div id="booking-timeslots-list" class="d-flex flex-wrap gap-2 mb-4"></div>
+                  <div id="booking-timeslots-list" class="d-flex flex-wrap gap-2 mb-3"></div>
+                  <div class="d-flex align-items-center justify-content-between gap-2 mb-2 pt-2 border-top">
+                    <div>
+                      <label for="booking-custom-time" class="small text-body-secondary mb-0 d-block">O elige otra hora:</label>
+                      <small id="booking-hours-hint" class="text-body-secondary" style="font-size: 0.72rem;"></small>
+                    </div>
+                    <input type="time" id="booking-custom-time" onchange="selectCustomBookingTime(this.value)" oninput="selectCustomBookingTime(this.value)" class="form-control form-control-sm ut-input-pill w-auto" style="min-width: 130px;">
+                  </div>
+                  <div id="booking-time-warning" class="alert alert-warning py-2 px-3 rounded-4 small d-none mb-3"></div>
                 </div>
 
                 <div>
@@ -586,7 +628,7 @@
                       <strong id="summary-datetime">—</strong>
                     </div>
                   </div>
-                  <button onclick="confirmBooking()" class="btn btn-ut-dark w-100 py-2">
+                  <button id="confirm-booking-btn" onclick="confirmBooking()" class="btn btn-ut-dark w-100 py-2">
                     Confirmar reserva <i class="bi bi-check2-circle ms-1"></i>
                   </button>
                 </div>
@@ -839,9 +881,9 @@
 
         <!-- VISTA DUEÑO 4: HORARIOS Y DATOS DEL LOCAL -->
         <div id="owner-view-horarios" class="d-none">
-          <div class="row g-4">
+          <div class="row g-4 align-items-start">
             <div class="col-lg-5">
-              <div class="ut-card p-4 h-100">
+              <div class="ut-card p-4">
                 <h5 class="fw-bold fs-6 mb-3">Configuración del establecimiento</h5>
                 <form onsubmit="saveOwnerBusinessInfo(event)" class="vstack gap-3">
                   <div>
@@ -875,12 +917,37 @@
             </div>
 
             <div class="col-lg-7">
-              <div class="ut-card p-4 h-100">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <h5 class="fw-bold fs-6 mb-0">Franjas horarias disponibles</h5>
+              <div class="ut-card p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <h5 class="fw-bold fs-6 mb-0">Horario de atención y franjas</h5>
                   <button onclick="addCustomTimeSlot()" class="btn btn-outline-dark btn-sm rounded-pill px-3">+ Agregar hora</button>
                 </div>
-                <p class="small text-body-secondary mb-3">Controla las horas disponibles para reservar. Al eliminar una hora, se bloquea al instante en la agenda del cliente.</p>
+                <p class="small text-body-secondary mb-3">Define de qué hora a qué hora trabajas para generar tus turnos automáticamente, o quita horas específicas (ej. almuerzo).</p>
+
+                <div class="p-3 rounded-4 bg-body-secondary mb-3">
+                  <div class="row g-2 align-items-end">
+                    <div class="col-6 col-sm-3">
+                      <label for="owner-open-time" class="form-label small fw-semibold mb-1">Desde</label>
+                      <input type="time" id="owner-open-time" value="09:00" class="form-control form-control-sm ut-input-pill">
+                    </div>
+                    <div class="col-6 col-sm-3">
+                      <label for="owner-close-time" class="form-label small fw-semibold mb-1">Hasta</label>
+                      <input type="time" id="owner-close-time" value="18:00" class="form-control form-control-sm ut-input-pill">
+                    </div>
+                    <div class="col-6 col-sm-3">
+                      <label for="owner-slot-interval" class="form-label small fw-semibold mb-1">Intervalo</label>
+                      <select id="owner-slot-interval" class="form-select form-select-sm ut-input-pill">
+                        <option value="30">Cada 30 min</option>
+                        <option value="45">Cada 45 min</option>
+                        <option value="60" selected>Cada 1 hora</option>
+                      </select>
+                    </div>
+                    <div class="col-6 col-sm-3">
+                      <button type="button" onclick="applyOwnerWorkHours()" class="btn btn-ut-dark btn-sm w-100">Aplicar</button>
+                    </div>
+                  </div>
+                </div>
+
                 <div id="owner-timeslots-grid" class="d-flex flex-wrap gap-2"></div>
               </div>
             </div>
@@ -923,7 +990,7 @@
   <!-- ============================================================
        MODALES DEL LOGIN + TOAST
        ============================================================ -->
-  <div id="forgot-modal" class="modal-overlay hidden">
+  <div id="forgot-modal" class="modal-overlay hidden" onclick="if (event.target === this) closeForgotModal()">
     <div class="modal-box">
       <div class="flex items-center justify-between mb-3">
         <div class="w-9 h-9 rounded-xl bg-gray-100 text-[#1F2937] flex items-center justify-center">
@@ -945,7 +1012,7 @@
     </div>
   </div>
 
-  <div id="terms-modal" class="modal-overlay hidden">
+  <div id="terms-modal" class="modal-overlay hidden" onclick="if (event.target === this) closeTermsModal()">
     <div class="modal-box max-w-md">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
@@ -971,7 +1038,7 @@
 
   <div id="toast-notification" class="toast-wrap pointer-events-none opacity-0 translate-y-20 transition-all duration-300" style="z-index: 9999;">
     <div class="toast-inner">
-      <i id="toast-icon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+      <i id="toast-icon" class="bi bi-check-circle-fill text-success"></i>
       <span id="toast-message" class="text-xs font-medium">Operación realizada</span>
     </div>
   </div>

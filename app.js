@@ -10,6 +10,8 @@ let toastTimer = null;
 
 let clientMap = null;
 let mapMarkers = [];
+let userLocationMarker = null;
+let clientUserLocation = null;
 let selectedShop = null;
 let bookingState = {
   serviceId: null,
@@ -160,21 +162,39 @@ document.addEventListener('DOMContentLoaded', () => {
   startCarousel();
   initThemeToggle();
   checkExistingSession();
+  setInterval(() => {
+    if (!document.getElementById('client-view-reservar')?.classList.contains('d-none')) {
+      renderBookingOptions();
+    }
+    if (!document.getElementById('owner-view-equipo')?.classList.contains('d-none')) {
+      renderOwnerStaff();
+    }
+  }, 30000);
 });
 
 // ------------------------------------------
 // MODO CLARO / OSCURO
 // ------------------------------------------
+function applyThemeUI(theme) {
+  const html = document.documentElement;
+  const btnDesk = document.getElementById('themeBtn');
+  html.setAttribute('data-bs-theme', theme);
+  if (btnDesk) {
+    btnDesk.innerHTML = theme === 'dark'
+      ? '<i class="bi bi-sun-fill" style="font-size: 0.85rem;"></i>'
+      : '<i class="bi bi-moon-stars-fill" style="font-size: 0.85rem;"></i>';
+  }
+}
+
 function initThemeToggle() {
+  const savedTheme = localStorage.getItem('urbantime_theme') || 'light';
+  applyThemeUI(savedTheme);
   const btnDesk = document.getElementById('themeBtn');
   if (!btnDesk) return;
   btnDesk.addEventListener('click', () => {
-    const html = document.documentElement;
-    const next = html.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
-    html.setAttribute('data-bs-theme', next);
-    btnDesk.innerHTML = next === 'dark'
-      ? '<i class="bi bi-sun-fill" style="font-size: 0.85rem;"></i>'
-      : '<i class="bi bi-moon-stars-fill" style="font-size: 0.85rem;"></i>';
+    const next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('urbantime_theme', next);
+    applyThemeUI(next);
   });
 }
 
@@ -287,6 +307,7 @@ function handleOAuthLogin(provider) {
 // Después de iniciar sesión se muestra el selector de modo (usuario / prestador).
 // skipHub = true entra directo al último modo usado (ej. al recargar la página).
 function saveSessionAndEnter(session, skipHub = false) {
+  stopCarousel();
   localStorage.setItem('urbantime_user_session', JSON.stringify(session));
   document.getElementById('auth-main-container').classList.add('hidden');
   if (skipHub && (session.role === 'cliente' || session.role === 'negocio')) applyMode(session);
@@ -359,6 +380,7 @@ function handleLogout() {
   document.getElementById('dashboard-screen').classList.add('hidden');
   document.getElementById('mode-screen').classList.add('hidden');
   document.getElementById('auth-main-container').classList.remove('hidden');
+  startCarousel();
   showToast("Sesión cerrada", "info");
 }
 
@@ -380,8 +402,8 @@ function switchClientView(viewName) {
     const btn = document.getElementById(`tab-cli-${v}`);
     if (btn) {
       btn.className = (v === viewName)
-        ? 'btn btn-sm btn-dark rounded-pill px-3 fw-semibold'
-        : 'btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold';
+        ? 'btn btn-sm btn-dark rounded-pill px-3 fw-semibold text-nowrap'
+        : 'btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap';
     }
   });
 
@@ -391,11 +413,10 @@ function switchClientView(viewName) {
   });
 
   if (viewName === 'explorar') {
-    renderShopsList(getPublicShops());
+    filterShops();
     setTimeout(() => {
       if (clientMap) {
         clientMap.invalidateSize();
-        updateMapMarkers(getPublicShops());
       }
     }, 150);
   } else if (viewName === 'citas') {
@@ -412,11 +433,61 @@ function initClientDashboard(session) {
   document.getElementById('edit-client-notes').value = session.notes || '';
 
   const pub = getPublicShops();
-  renderShopsList(pub);
   if (pub.length) selectShopForBooking(pub[0].id, false);
   renderClientAppointments();
   switchClientView('explorar');
-  setTimeout(() => initClientMap(), 200);
+  setTimeout(() => {
+    initClientMap();
+    requestClientLocation(true);
+  }, 200);
+}
+
+function getDistanceKm(lat1, lng1, lat2, lng2) {
+  const toRad = deg => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistanceLabel(km) {
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  return `${km.toFixed(1)} km`;
+}
+
+function requestClientLocation(silent = false) {
+  const btn = document.getElementById('client-location-btn');
+  if (!navigator.geolocation) {
+    if (!silent) showToast('Tu navegador no permite geolocalización', 'error');
+    return;
+  }
+  if (btn && !silent) {
+    btn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Ubicando...';
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      clientUserLocation = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude
+      };
+      if (btn) {
+        btn.className = 'btn btn-dark btn-sm rounded-pill px-3 fw-semibold';
+        btn.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i> Ubicación activa';
+      }
+      filterShops();
+      if (!silent) showToast('Mostrando locales más cercanos y mejor recomendados', 'success');
+    },
+    () => {
+      if (btn) {
+        btn.className = 'btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold';
+        btn.innerHTML = '<i class="bi bi-crosshair me-1"></i> Usar mi ubicación';
+      }
+      if (!silent) showToast('Activa el permiso de ubicación en tu navegador para ver los más cercanos', 'info');
+    },
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+  );
 }
 
 
@@ -435,6 +506,10 @@ function initClientMap() {
     attribution: '&copy; OpenStreetMap'
   }).addTo(clientMap);
 
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => clientMap && clientMap.invalidateSize()).observe(mapContainer);
+  }
+
   updateMapMarkers(getPublicShops());
 }
 
@@ -442,23 +517,44 @@ function updateMapMarkers(shops) {
   if (!clientMap) return;
   mapMarkers.forEach(m => clientMap.removeLayer(m));
   mapMarkers = [];
+  if (userLocationMarker) {
+    clientMap.removeLayer(userLocationMarker);
+    userLocationMarker = null;
+  }
+
+  const boundsLayers = [];
+  if (clientUserLocation) {
+    userLocationMarker = L.circleMarker([clientUserLocation.lat, clientUserLocation.lng], {
+      radius: 8,
+      color: '#FFFFFF',
+      weight: 3,
+      fillColor: '#2563EB',
+      fillOpacity: 1
+    }).addTo(clientMap).bindPopup('<strong>Tu ubicación actual</strong>');
+    boundsLayers.push(userLocationMarker);
+  }
 
   shops.forEach(shop => {
+    const distLine = typeof shop.distanceKm === 'number'
+      ? `<div style="font-size: 11px; color: #2563EB; font-weight: 600; margin-bottom: 4px;">A ${formatDistanceLabel(shop.distanceKm)} de ti</div>`
+      : '';
     const marker = L.marker([shop.lat, shop.lng]).addTo(clientMap);
     marker.bindPopup(`
       <div style="font-family: 'Plus Jakarta Sans', sans-serif; min-width: 175px;">
         <div style="font-weight: 700; font-size: 13px; color: #111827;">${esc(shop.name)}</div>
         <div style="font-size: 11px; color: #6B7280; margin: 2px 0;">${esc(shop.address)}</div>
+        ${distLine}
         <div style="font-size: 11px; font-weight: 600; margin-bottom: 8px; color: #1F2937;">★ ${shop.rating} · Código: ${esc(shop.code)}</div>
         <button onclick="selectShopForBooking('${shop.id}', true)" style="width: 100%; background:#1F2937; color:#fff; border:none; border-radius:20px; padding:6px 12px; font-size:11px; font-weight:600; cursor:pointer;">Reservar cita</button>
       </div>
     `);
     mapMarkers.push(marker);
+    boundsLayers.push(marker);
   });
 
     // Ajusta el zoom para que se vean todos los locales a la vez
-    if (mapMarkers.length) {
-      clientMap.fitBounds(L.featureGroup(mapMarkers).getBounds().pad(0.2), { maxZoom: 15 });
+    if (boundsLayers.length) {
+      clientMap.fitBounds(L.featureGroup(boundsLayers).getBounds().pad(0.2), { maxZoom: 15 });
     }
 }
 
@@ -469,26 +565,37 @@ function renderShopsList(shops) {
     return;
   }
 
-  container.innerHTML = shops.map(shop => `
+  container.innerHTML = shops.map((shop, idx) => `
     <div class="col-md-6">
       <div class="ut-card ut-card-hover p-4 h-100 d-flex flex-column justify-content-between">
         <div>
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <span class="ut-tag">
-              ${shop.category === 'barberia' ? 'Barbería' : 'Salón de Belleza'}
-            </span>
-            <span class="small fw-bold">
-              ★ ${shop.rating} <span class="text-body-secondary fw-normal">(${shop.reviewsCount})</span>
+          <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+              <span class="ut-shop-icon">
+                <i class="bi ${shop.category === 'barberia' ? 'bi-scissors' : 'bi-gem'}"></i>
+              </span>
+              <span class="ut-tag text-truncate">
+                ${shop.category === 'barberia' ? 'Barbería' : 'Salón de Belleza'}
+              </span>
+            </div>
+            <span class="ut-tag flex-shrink-0">
+              <i class="bi bi-star-fill text-warning"></i> ${shop.rating} <span class="text-body-secondary fw-normal">(${shop.reviewsCount})</span>
             </span>
           </div>
-          <h5 class="fw-bold mb-1" style="font-size: 1.02rem; letter-spacing: -0.01em;">${esc(shop.name)}</h5>
-          <p class="text-body-secondary small mb-3">${esc(shop.address)}</p>
+          <h5 class="fw-bold mb-1" style="font-size: 1.05rem; letter-spacing: -0.01em;">${esc(shop.name)}</h5>
+          <p class="text-body-secondary small mb-2"><i class="bi bi-pin-map me-1 opacity-75"></i>${esc(shop.address)}</p>
+          ${typeof shop.distanceKm === 'number' ? `
+            <div class="d-flex align-items-center gap-1 flex-wrap mb-3">
+              <span class="ut-tag"><i class="bi bi-geo-alt-fill"></i>${formatDistanceLabel(shop.distanceKm)}</span>
+              ${idx === 0 && clientUserLocation ? `<span class="badge text-bg-dark rounded-pill" style="font-size: 0.68rem;">Top cerca</span>` : ''}
+            </div>
+          ` : '<div class="mb-3"></div>'}
         </div>
 
         <div>
           <div class="d-flex justify-content-between align-items-center pt-3 mb-3 border-top small">
             <span class="text-body-secondary">Código de enlace</span>
-            <span class="fw-bold">${esc(shop.code)}</span>
+            <span class="ut-tag fw-bold">${esc(shop.code)}</span>
           </div>
           <div class="d-flex align-items-center gap-2">
             <button onclick="selectShopForBooking('${shop.id}', true)" class="btn btn-ut-dark flex-grow-1">Reservar cita</button>
@@ -502,16 +609,58 @@ function renderShopsList(shops) {
   `).join('');
 }
 
+function getSortedShops(shops) {
+  const sortMode = document.getElementById('sort-shops-select')?.value || 'smart';
+  const enriched = shops.map(s => ({
+    ...s,
+    distanceKm: clientUserLocation ? getDistanceKm(clientUserLocation.lat, clientUserLocation.lng, s.lat, s.lng) : null
+  }));
+
+  enriched.sort((a, b) => {
+    if (sortMode === 'rating' || !clientUserLocation) {
+      return (b.rating - a.rating) || (b.reviewsCount - a.reviewsCount);
+    }
+    if (sortMode === 'distance') {
+      return a.distanceKm - b.distanceKm;
+    }
+    // 'smart': prioriza cercanía y mejor calificación combinadas
+    const scoreA = a.distanceKm - (a.rating - 4.0) * 0.8;
+    const scoreB = b.distanceKm - (b.rating - 4.0) * 0.8;
+    return scoreA - scoreB || (b.rating - a.rating);
+  });
+
+  const summaryEl = document.getElementById('client-location-summary');
+  if (summaryEl) {
+    if (!clientUserLocation) {
+      summaryEl.textContent = 'Activa tu ubicación para ver los más cercanos · Ordenados por calificación';
+    } else if (sortMode === 'distance') {
+      summaryEl.textContent = 'Ubicación activa · Ordenados del más cercano al más lejano';
+    } else if (sortMode === 'rating') {
+      summaryEl.textContent = 'Ubicación activa · Ordenados por mejor calificación';
+    } else {
+      summaryEl.textContent = 'Ubicación activa · Más cercanos y mejor recomendados primero';
+    }
+  }
+  return enriched;
+}
+
+let filterDebounceTimer = null;
+function debouncedFilterShops() {
+  clearTimeout(filterDebounceTimer);
+  filterDebounceTimer = setTimeout(filterShops, 180);
+}
+
 function filterShops() {
-  const query = document.getElementById('search-shop-input').value.toLowerCase();
-  const cat = document.getElementById('filter-category-select').value;
+  const query = (document.getElementById('search-shop-input')?.value || '').toLowerCase();
+  const cat = document.getElementById('filter-category-select')?.value || 'all';
   const filtered = getPublicShops().filter(s => {
     const matchesText = s.name.toLowerCase().includes(query) || s.address.toLowerCase().includes(query) || s.code.toLowerCase().includes(query);
     const matchesCat = cat === 'all' || s.category === cat;
     return matchesText && matchesCat;
   });
-  renderShopsList(filtered);
-  updateMapMarkers(filtered);
+  const sorted = getSortedShops(filtered);
+  renderShopsList(sorted);
+  updateMapMarkers(sorted);
 }
 
 function enterShopByCode(inputId) {
@@ -562,46 +711,330 @@ function renderBookingOptions() {
 
   document.getElementById('booking-services-list').innerHTML = selectedShop.services.map(sv => `
     <div class="col-md-6">
-      <div onclick="selectBookingService('${sv.id}')" class="ut-select-box ${bookingState.serviceId === sv.id ? 'active' : ''}">
-        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+      <div onclick="selectBookingService('${sv.id}')" class="ut-select-box h-100 d-flex flex-column justify-content-between ${bookingState.serviceId === sv.id ? 'active' : ''}">
+        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
           <span class="fw-bold small">${esc(sv.name)}</span>
-          <span class="ut-tag">$${Number(sv.price).toLocaleString()}</span>
+          <span class="ut-tag flex-shrink-0">$${Number(sv.price).toLocaleString()}</span>
         </div>
         <small class="text-body-secondary">Duración: ${sv.duration} min</small>
       </div>
     </div>
   `).join('');
 
-  document.getElementById('booking-staff-list').innerHTML = selectedShop.staff.map(st => `
+  document.getElementById('booking-staff-list').innerHTML = selectedShop.staff.map(st => {
+    const stMeta = getStaffLiveState(selectedShop, st);
+    return `
     <div class="col-md-6">
-      <div onclick="selectBookingStaff('${st.id}')" class="ut-select-box d-flex align-items-center gap-3 ${bookingState.staffId === st.id ? 'active' : ''}">
+      <div onclick="selectBookingStaff('${st.id}')" class="ut-select-box h-100 d-flex align-items-center gap-3 ${bookingState.staffId === st.id ? 'active' : ''}">
         <div class="rounded-circle bg-dark text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 38px; height: 38px; font-size: 0.85rem;">
           ${esc(st.name.charAt(0))}
         </div>
-        <div>
-          <div class="fw-bold small">${esc(st.name)}</div>
-          <small class="text-body-secondary">${esc(st.role)}</small>
+        <div class="min-w-0 flex-grow-1">
+          <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
+            <span class="fw-bold small text-truncate">${esc(st.name)}</span>
+            <span class="badge ${stMeta.badgeClass} rounded-pill flex-shrink-0" style="font-size: 0.65rem;">${stMeta.label}</span>
+          </div>
+          <small class="text-body-secondary d-block">${esc(st.role)}</small>
         </div>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
-  const bookedAppointments = getAppointmentsData().filter(a => a.shopId === selectedShop.id && a.dateStr === bookingState.dateStr && a.staffId === bookingState.staffId);
-  const takenTimes = bookedAppointments.map(a => a.timeSlot);
+  const activeService = selectedShop.services.find(s => s.id === bookingState.serviceId);
+  const serviceDuration = Number(activeService?.duration || 30);
+
+  const isSlotBlocked = slot =>
+    isPastTimeToday(bookingState.dateStr, slot) ||
+    hasAppointmentCollision(selectedShop.id, bookingState.staffId, bookingState.dateStr, slot, serviceDuration);
+
+  if (!bookingState.timeSlot || isSlotBlocked(bookingState.timeSlot)) {
+    const firstAvailable = selectedShop.timeSlots.find(s => !isSlotBlocked(s));
+    bookingState.timeSlot = firstAvailable || null;
+  }
 
   document.getElementById('booking-timeslots-list').innerHTML = selectedShop.timeSlots.map(slot => {
-    const isTaken = takenTimes.includes(slot);
+    const isTaken = isSlotBlocked(slot);
     if (isTaken) {
       return `<button disabled class="btn btn-sm btn-outline-secondary rounded-pill opacity-50 text-decoration-line-through">${slot}</button>`;
     }
     const activeClass = bookingState.timeSlot === slot ? 'btn-dark' : 'btn-outline-secondary';
     return `<button onclick="selectBookingTime('${slot}')" class="btn btn-sm ${activeClass} rounded-pill px-3 fw-semibold">${slot}</button>`;
   }).join('');
+
+  const selectedStaff = selectedShop.staff.find(s => s.id === bookingState.staffId);
+  renderStaffStatusNotice(selectedShop, selectedStaff);
+  updateBookingConfirmButton();
+
+  const customTimeInput = document.getElementById('booking-custom-time');
+  if (customTimeInput) {
+    customTimeInput.value = bookingState.timeSlot ? slotTo24h(bookingState.timeSlot) : '';
+    const bounds = getShopWorkBounds(selectedShop);
+    if (bounds) {
+      const openH = String(Math.floor(bounds.openMin / 60)).padStart(2, '0');
+      const openM = String(bounds.openMin % 60).padStart(2, '0');
+      const closeH = String(Math.floor(bounds.closeMin / 60)).padStart(2, '0');
+      const closeM = String(bounds.closeMin % 60).padStart(2, '0');
+      customTimeInput.min = `${openH}:${openM}`;
+      customTimeInput.max = `${closeH}:${closeM}`;
+    }
+  }
+  const bounds = getShopWorkBounds(selectedShop);
+  const hintEl = document.getElementById('booking-hours-hint');
+  if (hintEl) {
+    hintEl.textContent = bounds ? `Atención: ${bounds.openLabel} - ${bounds.closeLabel}` : '';
+  }
+}
+
+function formatMinutesToSlot(totalMinutes) {
+  const h24 = Math.floor(totalMinutes / 60) % 24;
+  const min = totalMinutes % 60;
+  return format24hToSlot(`${String(h24).padStart(2, '0')}:${String(min).padStart(2, '0')}`);
+}
+
+function getStaffStatusMeta(status) {
+  if (status === 'ocupado') return { code: 'ocupado', label: 'Ocupado', badgeClass: 'text-bg-warning' };
+  if (status === 'ausente') return { code: 'ausente', label: 'No está en el local', badgeClass: 'text-bg-secondary' };
+  return { code: 'disponible', label: 'Disponible', badgeClass: 'text-bg-success' };
+}
+
+function getStaffLiveState(shop, staff) {
+  if (!staff) return getStaffStatusMeta('disponible');
+  if (staff.status === 'ausente') return getStaffStatusMeta('ausente');
+
+  if (shop) {
+    const now = new Date();
+    const todayStr = formatDateISO(now);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const activeApt = getAppointmentsData().find(a => {
+      if (a.shopId !== shop.id || a.staffId !== staff.id || a.dateStr !== todayStr) return false;
+      const startMin = slotToMinutes(a.timeSlot);
+      const endMin = startMin + Number(a.duration || 30);
+      return nowMin >= startMin && nowMin < endMin;
+    });
+    if (activeApt) {
+      const startMin = slotToMinutes(activeApt.timeSlot);
+      const dur = Number(activeApt.duration || 30);
+      const endMin = startMin + dur;
+      const remainingMin = Math.max(1, endMin - nowMin);
+      return {
+        code: 'ocupado',
+        inService: true,
+        remainingMin,
+        freeAtLabel: formatMinutesToSlot(endMin),
+        serviceName: activeApt.serviceName,
+        duration: dur,
+        label: `Ocupado (${remainingMin} min)`,
+        badgeClass: 'text-bg-warning'
+      };
+    }
+  }
+
+  return getStaffStatusMeta(staff.status);
+}
+
+function getShopWorkBounds(shop) {
+  if (!shop) return null;
+  if (shop.workHours?.open && shop.workHours?.close) {
+    const [oh, om] = shop.workHours.open.split(':').map(Number);
+    const [ch, cm] = shop.workHours.close.split(':').map(Number);
+    return {
+      openMin: oh * 60 + om,
+      closeMin: ch * 60 + cm,
+      openLabel: format24hToSlot(shop.workHours.open),
+      closeLabel: format24hToSlot(shop.workHours.close)
+    };
+  }
+  if (shop.timeSlots?.length) {
+    const sorted = shop.timeSlots.slice().sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+    return {
+      openMin: slotToMinutes(sorted[0]),
+      closeMin: slotToMinutes(sorted[sorted.length - 1]),
+      openLabel: sorted[0],
+      closeLabel: sorted[sorted.length - 1]
+    };
+  }
+  return null;
+}
+
+function isOutsideWorkHours(shop, slot) {
+  const bounds = getShopWorkBounds(shop);
+  if (!bounds || !slot) return false;
+  const mins = slotToMinutes(slot);
+  return mins < bounds.openMin || mins > bounds.closeMin;
+}
+
+function setBookingTimeWarning(message) {
+  const box = document.getElementById('booking-time-warning');
+  if (!box) return;
+  if (!message) {
+    box.classList.add('d-none');
+    box.textContent = '';
+    return;
+  }
+  box.textContent = message;
+  box.classList.remove('d-none');
+}
+
+function renderStaffStatusNotice(shop, staff) {
+  const box = document.getElementById('booking-staff-notice');
+  if (!box) return;
+  const live = getStaffLiveState(shop, staff);
+  if (!staff || live.code === 'disponible') {
+    box.className = 'alert py-2 px-3 rounded-4 small d-none mt-3 mb-0';
+    box.textContent = '';
+    return;
+  }
+  if (live.inService) {
+    box.className = 'alert alert-warning py-2 px-3 rounded-4 small mt-3 mb-0';
+    box.textContent = `${staff.name} está ocupado en un servicio (${live.serviceName} · ${live.duration} min). Se desocupa en ${live.remainingMin} min (aprox. ${live.freeAtLabel}); puedes agendar desde esa hora o con otro especialista.`;
+    return;
+  }
+  if (live.code === 'ocupado') {
+    box.className = 'alert alert-warning py-2 px-3 rounded-4 small mt-3 mb-0';
+    box.textContent = `${staff.name} está ocupado en este momento. Puedes pedir tu cita para más tarde o para otro día.`;
+    return;
+  }
+  box.className = 'alert alert-secondary py-2 px-3 rounded-4 small mt-3 mb-0';
+  box.textContent = `${staff.name} no está en el local ahorita. Elige otro especialista disponible o reserva para otro día.`;
+}
+
+function getBookingBlockReason() {
+  if (!selectedShop || !bookingState.serviceId || !bookingState.staffId || !bookingState.dateStr || !bookingState.timeSlot) {
+    return 'Completa todos los pasos de tu reserva';
+  }
+  if (isOutsideWorkHours(selectedShop, bookingState.timeSlot)) {
+    return 'A esa hora el local está cerrado';
+  }
+  if (isPastTimeToday(bookingState.dateStr, bookingState.timeSlot)) {
+    return 'Esa hora ya pasó hoy';
+  }
+  const sv = selectedShop.services.find(s => s.id === bookingState.serviceId);
+  const st = selectedShop.staff.find(s => s.id === bookingState.staffId);
+  const live = getStaffLiveState(selectedShop, st);
+  if (hasAppointmentCollision(selectedShop.id, bookingState.staffId, bookingState.dateStr, bookingState.timeSlot, sv?.duration || 30)) {
+    return live.inService ? `En medio de un corte (libre en ${live.remainingMin} min)` : 'Ese horario se cruza con otra cita';
+  }
+  const now = new Date();
+  const todayStr = formatDateISO(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  if (live.code === 'ausente' && bookingState.dateStr === todayStr) {
+    return `${st.name} no está en el local hoy`;
+  }
+  if (live.code === 'ocupado' && !live.inService && bookingState.dateStr === todayStr && slotToMinutes(bookingState.timeSlot) <= nowMin + 30) {
+    return `${st.name} está ocupado ahorita (elige más tarde)`;
+  }
+  return null;
+}
+
+function updateBookingConfirmButton() {
+  const btn = document.getElementById('confirm-booking-btn');
+  if (!btn) return;
+  const reason = getBookingBlockReason();
+  btn.disabled = Boolean(reason);
+  btn.classList.toggle('opacity-50', Boolean(reason));
+  btn.innerHTML = reason
+    ? `${esc(reason)}`
+    : 'Confirmar reserva <i class="bi bi-check2-circle ms-1"></i>';
+}
+
+function isPastTimeToday(dateStr, timeSlot) {
+  if (!dateStr || !timeSlot) return false;
+  const now = new Date();
+  if (dateStr !== formatDateISO(now)) return false;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return slotToMinutes(timeSlot) < nowMin;
+}
+
+function hasAppointmentCollision(shopId, staffId, dateStr, timeSlot, durationMinutes = 30) {
+  const startNew = slotToMinutes(timeSlot);
+  const endNew = startNew + Number(durationMinutes || 30);
+  return getAppointmentsData().some(a => {
+    if (a.shopId !== shopId || a.staffId !== staffId || a.dateStr !== dateStr) return false;
+    const startExisting = slotToMinutes(a.timeSlot);
+    const endExisting = startExisting + Number(a.duration || 30);
+    return startNew < endExisting && startExisting < endNew;
+  });
+}
+
+function format24hToSlot(hhmm) {
+  const [hStr, mStr] = (hhmm || '').split(':');
+  if (!hStr || !mStr) return '';
+  let h = Number(hStr);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${String(h).padStart(2, '0')}:${mStr} ${ampm}`;
+}
+
+function slotTo24h(slot) {
+  const m = /(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(slot || '');
+  if (!m) return '';
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === 'PM') h += 12;
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
+
+function selectCustomBookingTime(hhmm) {
+  if (!hhmm || !selectedShop) return;
+  const formatted = format24hToSlot(hhmm);
+  if (!formatted) return;
+
+  if (isOutsideWorkHours(selectedShop, formatted)) {
+    const bounds = getShopWorkBounds(selectedShop);
+    const msg = `A esa hora (${formatted}) el local está cerrado y no trabajan. Horario de atención: ${bounds.openLabel} a ${bounds.closeLabel}.`;
+    setBookingTimeWarning(msg);
+    showToast('A esa hora el local está cerrado', 'error');
+    const customTimeInput = document.getElementById('booking-custom-time');
+    if (customTimeInput) customTimeInput.value = bookingState.timeSlot ? slotTo24h(bookingState.timeSlot) : '';
+    return;
+  }
+
+  if (isPastTimeToday(bookingState.dateStr, formatted)) {
+    setBookingTimeWarning('Esa hora ya pasó hoy. Elige una hora más adelante.');
+    showToast('Esa hora ya pasó hoy', 'error');
+    const customTimeInput = document.getElementById('booking-custom-time');
+    if (customTimeInput) customTimeInput.value = bookingState.timeSlot ? slotTo24h(bookingState.timeSlot) : '';
+    return;
+  }
+
+  const sv = selectedShop.services.find(s => s.id === bookingState.serviceId);
+  const st = selectedShop.staff.find(s => s.id === bookingState.staffId);
+  const live = getStaffLiveState(selectedShop, st);
+  const isTaken = hasAppointmentCollision(selectedShop.id, bookingState.staffId, bookingState.dateStr, formatted, sv?.duration || 30);
+  if (isTaken) {
+    const msg = live.inService
+      ? `${st.name} está en medio de un corte (${live.serviceName} · termina en ${live.remainingMin} min, a las ${live.freeAtLabel}). Esa hora está bloqueada.`
+      : 'Esa fecha y hora se cruza con otro turno ya reservado para este especialista.';
+    setBookingTimeWarning(msg);
+    showToast(live.inService ? 'Está en medio de un corte a esa hora' : 'Esa hora se cruza con otra cita reservada', 'error');
+    const customTimeInput = document.getElementById('booking-custom-time');
+    if (customTimeInput) customTimeInput.value = bookingState.timeSlot ? slotTo24h(bookingState.timeSlot) : '';
+    return;
+  }
+  setBookingTimeWarning('');
+  bookingState.timeSlot = formatted;
+  renderBookingOptions();
+  updateBookingSummary();
+  updateBookingConfirmButton();
 }
 
 function selectBookingService(id) { bookingState.serviceId = id; renderBookingOptions(); updateBookingSummary(); }
-function selectBookingStaff(id) { bookingState.staffId = id; renderBookingOptions(); updateBookingSummary(); }
-function selectBookingTime(slot) { bookingState.timeSlot = slot; renderBookingOptions(); updateBookingSummary(); }
+function selectBookingStaff(id) {
+  bookingState.staffId = id;
+  const st = selectedShop?.staff.find(s => s.id === id);
+  if (st?.status === 'ausente') {
+    showToast(`${st.name} no está en el local ahorita`, 'info');
+  }
+  renderBookingOptions();
+  updateBookingSummary();
+}
+function selectBookingTime(slot) {
+  setBookingTimeWarning('');
+  bookingState.timeSlot = slot;
+  renderBookingOptions();
+  updateBookingSummary();
+}
 
 function renderCalendar() {
   const year = calViewDate.getFullYear();
@@ -638,12 +1071,15 @@ function updateBookingSummary() {
   document.getElementById('summary-shop').textContent = selectedShop.name;
   document.getElementById('summary-service').textContent = sv ? `${sv.name} ($${Number(sv.price).toLocaleString()})` : '—';
   document.getElementById('summary-staff').textContent = st ? st.name : '—';
-  document.getElementById('summary-datetime').textContent = (bookingState.dateStr && bookingState.timeSlot) ? `${bookingState.dateStr} · ${bookingState.timeSlot}` : '—';
+  const hasValidTime = bookingState.dateStr && bookingState.timeSlot && !isOutsideWorkHours(selectedShop, bookingState.timeSlot);
+  document.getElementById('summary-datetime').textContent = hasValidTime ? `${bookingState.dateStr} · ${bookingState.timeSlot}` : '—';
+  updateBookingConfirmButton();
 }
 
 function confirmBooking() {
-  if (!selectedShop || !bookingState.serviceId || !bookingState.staffId || !bookingState.dateStr || !bookingState.timeSlot) {
-    showToast("Completa todos los pasos de tu reserva", "error");
+  const blockReason = getBookingBlockReason();
+  if (blockReason) {
+    showToast(blockReason, "error");
     return;
   }
   const session = JSON.parse(localStorage.getItem('urbantime_user_session') || '{}');
@@ -658,6 +1094,7 @@ function confirmBooking() {
     clientName: session.name || 'Cliente',
     clientEmail: session.email || '',
     serviceName: sv.name,
+    duration: sv.duration,
     price: sv.price,
     staffId: st.id,
     staffName: st.name,
@@ -744,7 +1181,7 @@ function submitShopRating() {
     shops[idx].reviewsCount += 1;
     shops[idx].rating = Number((totalScore / shops[idx].reviewsCount).toFixed(1));
     saveShopsData(shops);
-    renderShopsList(getPublicShops());
+    filterShops();
   }
   bootstrap.Modal.getInstance(document.getElementById('ratingModal')).hide();
   showToast("Calificación registrada", "success");
@@ -754,16 +1191,19 @@ function submitShopRating() {
 // 6. PANEL DEL DUEÑO DE NEGOCIO
 // ------------------------------------------
 function switchOwnerView(viewName) {
-  if (viewName === 'resumen') renderOwnerSummary();
   ['resumen', 'agenda', 'equipo', 'servicios', 'horarios'].forEach(v => {
     document.getElementById(`owner-view-${v}`)?.classList.toggle('d-none', v !== viewName);
     const btn = document.getElementById(`tab-own-${v}`);
     if (btn) {
       btn.className = (v === viewName)
-        ? 'btn btn-sm btn-dark rounded-pill px-3 fw-semibold'
-        : 'btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold';
+        ? 'btn btn-sm btn-dark rounded-pill px-3 fw-semibold text-nowrap'
+        : 'btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap';
     }
   });
+  document.querySelectorAll('#mobile-owner-pills button').forEach(b => {
+    b.className = `btn btn-sm rounded-pill px-3 flex-shrink-0 ${b.dataset.view === viewName ? 'btn-dark' : 'btn-outline-secondary'}`;
+  });
+  if (viewName === 'resumen') renderOwnerSummary();
   if (viewName === 'horarios') setTimeout(initOwnerLocationMap, 100);
 }
 
@@ -825,7 +1265,6 @@ function registerBusiness(event) {
 
 function initOwnerDashboard() {
   const shop = getOwnerShop();
-  if (!shop) return;
   const onboarding = document.getElementById('owner-onboarding');
   const workspace = document.getElementById('owner-workspace');
   const tabs = ['owner-top-tabs', 'mobile-owner-pills'].map(id => document.getElementById(id));
@@ -908,18 +1347,47 @@ function completeOwnerAppointment(aptId) {
 
 function renderOwnerStaff() {
   const shop = getOwnerShop();
+  if (!shop) return;
   document.getElementById('metric-total-staff').textContent = shop.staff.length;
-  document.getElementById('owner-staff-list').innerHTML = shop.staff.map(st => `
+  document.getElementById('owner-staff-list').innerHTML = shop.staff.map(st => {
+    const current = st.status || 'disponible';
+    const meta = getStaffLiveState(shop, st);
+    return `
     <div class="col-md-6">
-      <div class="ut-select-box d-flex justify-content-between align-items-center">
-        <div>
-          <div class="fw-bold small">${esc(st.name)}</div>
-          <small class="text-body-secondary">${esc(st.role)}</small>
+      <div class="ut-select-box h-100 d-flex flex-column justify-content-between gap-3">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <span class="fw-bold small">${esc(st.name)}</span>
+              <span class="badge ${meta.badgeClass} rounded-pill" style="font-size: 0.65rem;">${meta.label}</span>
+            </div>
+            <small class="text-body-secondary">${esc(st.role)}</small>
+            ${meta.inService ? `<small class="text-warning-emphasis d-block mt-1" style="font-size: 0.72rem;">En corte: ${esc(meta.serviceName)} · libre en ${meta.remainingMin} min</small>` : ''}
+          </div>
+          <button onclick="removeStaffMember('${st.id}')" class="btn btn-outline-danger btn-sm rounded-circle flex-shrink-0" title="Eliminar"><i class="bi bi-x"></i></button>
         </div>
-        <button onclick="removeStaffMember('${st.id}')" class="btn btn-outline-danger btn-sm rounded-circle" title="Eliminar"><i class="bi bi-x"></i></button>
+        <div class="d-flex flex-wrap gap-1 pt-2 border-top">
+          <button type="button" onclick="setStaffStatus('${st.id}', 'disponible')" class="btn btn-sm rounded-pill px-2 py-1 ${current === 'disponible' ? 'btn-success' : 'btn-outline-secondary'}" style="font-size: 0.7rem;">Disponible</button>
+          <button type="button" onclick="setStaffStatus('${st.id}', 'ocupado')" class="btn btn-sm rounded-pill px-2 py-1 ${current === 'ocupado' ? 'btn-warning' : 'btn-outline-secondary'}" style="font-size: 0.7rem;">Ocupado</button>
+          <button type="button" onclick="setStaffStatus('${st.id}', 'ausente')" class="btn btn-sm rounded-pill px-2 py-1 ${current === 'ausente' ? 'btn-secondary' : 'btn-outline-secondary'}" style="font-size: 0.7rem;">No está</button>
+        </div>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
+}
+
+function setStaffStatus(staffId, status) {
+  const shops = getShopsData();
+  const idx = getOwnerIndex(shops);
+  if (idx === -1) return;
+  const member = shops[idx].staff.find(s => s.id === staffId);
+  if (!member) return;
+  member.status = status;
+  saveShopsData(shops);
+  renderOwnerStaff();
+  const meta = getStaffStatusMeta(status);
+  showToast(`${member.name}: ${meta.label}`, 'success');
 }
 
 function addStaffMember(event) {
@@ -928,7 +1396,8 @@ function addStaffMember(event) {
   shops[getOwnerIndex(shops)].staff.push({
     id: 'st-' + Date.now(),
     name: document.getElementById('new-staff-name').value.trim(),
-    role: document.getElementById('new-staff-role').value.trim()
+    role: document.getElementById('new-staff-role').value.trim(),
+    status: 'disponible'
   });
   saveShopsData(shops);
   event.target.reset();
@@ -984,12 +1453,57 @@ function removeBusinessService(serviceId) {
 
 function renderOwnerTimeSlots() {
   const shop = getOwnerShop();
+  if (!shop) return;
+  const openEl = document.getElementById('owner-open-time');
+  const closeEl = document.getElementById('owner-close-time');
+  const intervalEl = document.getElementById('owner-slot-interval');
+  if (openEl && closeEl && intervalEl && shop.workHours) {
+    openEl.value = shop.workHours.open || '09:00';
+    closeEl.value = shop.workHours.close || '18:00';
+    intervalEl.value = String(shop.workHours.interval || 60);
+  }
   document.getElementById('owner-timeslots-grid').innerHTML = shop.timeSlots.map(slot => `
     <span class="badge text-bg-dark rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 fw-semibold">
       <span>${slot}</span>
       <button onclick="removeTimeSlot('${slot}')" class="btn-close btn-close-white" style="font-size: 0.55rem;" aria-label="Quitar"></button>
     </span>
   `).join('');
+}
+
+function applyOwnerWorkHours() {
+  const open = document.getElementById('owner-open-time')?.value;
+  const close = document.getElementById('owner-close-time')?.value;
+  const interval = Number(document.getElementById('owner-slot-interval')?.value || 60);
+  if (!open || !close) {
+    showToast('Selecciona hora de apertura y cierre', 'error');
+    return;
+  }
+  const [oh, om] = open.split(':').map(Number);
+  const [ch, cm] = close.split(':').map(Number);
+  const startMin = oh * 60 + om;
+  const endMin = ch * 60 + cm;
+  if (endMin <= startMin) {
+    showToast('La hora de cierre debe ser mayor a la de apertura', 'error');
+    return;
+  }
+
+  const generated = [];
+  for (let m = startMin; m <= endMin; m += interval) {
+    const h24 = Math.floor(m / 60);
+    const min = m % 60;
+    const hhmm = `${String(h24).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+    generated.push(format24hToSlot(hhmm));
+  }
+
+  const shops = getShopsData();
+  const idx = getOwnerIndex(shops);
+  if (idx === -1) return;
+  shops[idx].workHours = { open, close, interval };
+  shops[idx].timeSlots = generated;
+  saveShopsData(shops);
+  renderOwnerTimeSlots();
+  renderOwnerSummary();
+  showToast(`Horario actualizado (${generated.length} franjas)`, 'success');
 }
 
 function addCustomTimeSlot() {
@@ -1063,16 +1577,12 @@ function showToast(message, type = 'info') {
   messageEl.textContent = message;
 
   if (type === 'success') {
-    iconEl.setAttribute('data-lucide', 'check-circle-2');
-    iconEl.className = "w-4 h-4 text-emerald-400";
+    iconEl.className = 'bi bi-check-circle-fill text-success';
   } else if (type === 'error') {
-    iconEl.setAttribute('data-lucide', 'alert-circle');
-    iconEl.className = "w-4 h-4 text-rose-400";
+    iconEl.className = 'bi bi-exclamation-circle-fill text-danger';
   } else {
-    iconEl.setAttribute('data-lucide', 'info');
-    iconEl.className = "w-4 h-4 text-gray-300";
+    iconEl.className = 'bi bi-info-circle-fill text-secondary';
   }
-  if (window.lucide) window.lucide.createIcons();
 
   toast.classList.remove('opacity-0', 'translate-y-20', 'pointer-events-none');
   toast.classList.add('opacity-100', 'translate-y-0');
@@ -1097,6 +1607,7 @@ function slotToMinutes(slot) {
 function renderOwnerSummary() {
   if (!document.getElementById('kpi-today')) return;
   const shop = getOwnerShop();
+  if (!shop) return;
   const session = JSON.parse(localStorage.getItem('urbantime_user_session') || '{}');
   const now = new Date();
   const todayStr = formatDateISO(now);
