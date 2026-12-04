@@ -347,6 +347,9 @@
           <button id="tab-own-resumen" onclick="switchOwnerView('resumen')" class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-grid-1x2 me-1"></i> Resumen
           </button>
+          <button id="tab-own-cola" onclick="switchOwnerView('cola')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
+            <i class="bi bi-list-ol me-1"></i> Turnos en vivo
+          </button>
           <button id="tab-own-agenda" onclick="switchOwnerView('agenda')" class="btn btn-sm btn-link text-decoration-none text-reset rounded-pill px-3 fw-semibold text-nowrap">
             <i class="bi bi-calendar-week me-1"></i> Agenda
           </button>
@@ -397,6 +400,7 @@
         </div>
         <div id="mobile-owner-pills" class="d-none gap-1 overflow-auto pb-1">
           <button data-view="resumen" onclick="switchOwnerView('resumen')" class="btn btn-sm btn-dark rounded-pill px-3 flex-shrink-0">Resumen</button>
+          <button data-view="cola" onclick="switchOwnerView('cola')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Turnos en vivo</button>
           <button data-view="agenda" onclick="switchOwnerView('agenda')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Agenda</button>
           <button data-view="equipo" onclick="switchOwnerView('equipo')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Equipo</button>
           <button data-view="servicios" onclick="switchOwnerView('servicios')" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0">Servicios</button>
@@ -785,6 +789,23 @@
           </div>
         </div>
 
+        <!-- VISTA DUEÑO: COLA DE TURNOS EN VIVO -->
+        <div id="owner-view-cola" class="d-none">
+          <div class="ut-card p-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+              <div>
+                <h5 class="fw-bold fs-6 mb-0">Turnos en vivo</h5>
+                <small class="text-body-secondary">Clientes de hoy en orden de llegada · <span id="queue-waiting-count">0</span> en espera</small>
+              </div>
+              <button id="queue-call-next-btn" onclick="callNextTurn()" class="btn btn-ut-dark px-4">
+                <i class="bi bi-megaphone me-2"></i>Llamar siguiente turno
+              </button>
+            </div>
+            <div id="queue-current" class="mb-3"></div>
+            <div id="queue-list" class="vstack gap-2"></div>
+          </div>
+        </div>
+
         <!-- VISTA DUEÑO 1: AGENDA -->
         <div id="owner-view-agenda" class="d-none">
           <div class="ut-card p-4">
@@ -957,6 +978,39 @@
     </div>
   </div>
 
+
+  <!-- ============================================================
+       MODAL: PERFIL DEL NEGOCIO
+       ============================================================ -->
+  <div class="modal fade" id="shopProfileModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+      <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-header border-0 pb-0">
+          <div>
+            <span class="ut-tag" id="shop-profile-category">Barbería</span>
+            <h5 class="modal-title fw-bold mt-2" id="shop-profile-name">Local</h5>
+            <div class="small" id="shop-profile-stars"></div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="shop-profile-gallery" class="carousel slide mb-3" data-bs-ride="false"></div>
+          <div class="row g-3 mb-3 small">
+            <div class="col-md-6"><i class="bi bi-pin-map me-2 opacity-75"></i><span id="shop-profile-address"></span></div>
+            <div class="col-md-6"><i class="bi bi-clock me-2 opacity-75"></i><span id="shop-profile-hours"></span></div>
+            <div class="col-12"><span class="text-body-secondary">Código de enlace:</span> <span class="ut-tag fw-bold" id="shop-profile-code"></span></div>
+          </div>
+          <h6 class="fw-bold">Barberos y estilistas</h6>
+          <div id="shop-profile-staff" class="vstack gap-2 mb-3"></div>
+          <h6 class="fw-bold">Servicios</h6>
+          <div id="shop-profile-services"></div>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" id="shop-profile-book-btn" class="btn btn-ut-dark w-100">Reservar cita</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ============================================================
        MODAL: CALIFICAR ESTABLECIMIENTO

@@ -151,6 +151,8 @@ function getAppointmentsData() {
 
   const list = raw.filter(apt => {
     if (!apt || !apt.dateStr || !apt.timeSlot) return true;
+    // Un cliente que el barbero ya llamó no se cancela ni se limpia por horario
+    if (apt.status === 'En atención' && apt.dateStr >= todayStr) return true;
     const { endMin } = getAppointmentTiming(apt);
 
     // Elimina citas pasadas de días anteriores o ya finalizadas hace más de 15 min
@@ -210,6 +212,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (!document.getElementById('owner-view-resumen')?.classList.contains('d-none')) {
       renderOwnerSummary();
+    }
+    if (!document.getElementById('owner-view-cola')?.classList.contains('d-none')) {
+      renderOwnerQueue();
     }
     if (!document.getElementById('owner-view-agenda')?.classList.contains('d-none')) {
       renderOwnerAppointments();
@@ -649,7 +654,8 @@ function renderShopsList(shops) {
             <span class="ut-tag fw-bold">${esc(shop.code)}</span>
           </div>
           <div class="d-flex align-items-center gap-2">
-            <button onclick="selectShopForBooking('${shop.id}', true)" class="btn btn-ut-dark flex-grow-1">Reservar cita</button>
+            <button onclick="selectShopForBooking('${shop.id}', true)" class="btn btn-ut-dark flex-grow-1 text-nowrap px-2">Reservar cita</button>
+            <button onclick="openShopProfile('${shop.id}')" class="btn btn-outline-secondary rounded-pill px-2 fw-semibold flex-shrink-0 text-nowrap" style="font-size:0.85rem;">Ver perfil</button>
             <button onclick="openRatingModal('${shop.id}')" class="btn-ut-icon-circle" title="Calificar local">
               <i class="bi bi-star"></i>
             </button>
@@ -865,13 +871,16 @@ function getStaffLiveState(shop, staff) {
     const nowMin = now.getHours() * 60 + now.getMinutes();
     const activeApt = getAppointmentsData().find(a => {
       if (!isAppointmentActive(a) || a.shopId !== shop.id || a.staffId !== staff.id || a.dateStr !== todayStr) return false;
+      if (a.status === 'En atención') return true;
       const startMin = slotToMinutes(a.timeSlot);
       const endMin = startMin + Number(a.duration || 30);
       return nowMin >= startMin && nowMin < endMin;
     });
     if (activeApt) {
-      const startMin = slotToMinutes(activeApt.timeSlot);
       const dur = Number(activeApt.duration || 30);
+      const startMin = activeApt.status === 'En atención' && activeApt.calledAt
+        ? Math.floor((new Date(activeApt.calledAt).getHours() * 60) + new Date(activeApt.calledAt).getMinutes())
+        : slotToMinutes(activeApt.timeSlot);
       const endMin = startMin + dur;
       const remainingMin = Math.max(1, endMin - nowMin);
       return {
@@ -1202,6 +1211,7 @@ function renderClientAppointments() {
       <td>
         <span class="ut-tag">${apt.dateStr} · ${apt.timeSlot}</span>
         ${isCancelled ? `<span class="badge text-bg-danger rounded-pill ms-1" style="font-size: 0.68rem;">Cancelada</span>` : ''}
+        ${apt.status === 'En atención' ? `<span class="badge text-bg-success rounded-pill ms-1" style="font-size: 0.68rem;">¡Es tu turno! Pasa a la silla</span>` : ''}
       </td>
       <td class="text-end">
         <button onclick="openRatingModal('${apt.shopId}')" class="btn btn-outline-secondary btn-sm rounded-pill px-3 me-1">Calificar</button>
@@ -1254,7 +1264,7 @@ function submitShopRating() {
 // 6. PANEL DEL DUEÑO DE NEGOCIO
 // ------------------------------------------
 function switchOwnerView(viewName) {
-  ['resumen', 'agenda', 'equipo', 'servicios', 'horarios'].forEach(v => {
+  ['resumen', 'cola', 'agenda', 'equipo', 'servicios', 'horarios'].forEach(v => {
     document.getElementById(`owner-view-${v}`)?.classList.toggle('d-none', v !== viewName);
     const btn = document.getElementById(`tab-own-${v}`);
     if (btn) {
@@ -1267,6 +1277,7 @@ function switchOwnerView(viewName) {
     b.className = `btn btn-sm rounded-pill px-3 flex-shrink-0 ${b.dataset.view === viewName ? 'btn-dark' : 'btn-outline-secondary'}`;
   });
   if (viewName === 'resumen') renderOwnerSummary();
+  if (viewName === 'cola') renderOwnerQueue();
   if (viewName === 'agenda') renderOwnerAppointments();
   if (viewName === 'equipo') renderOwnerStaff();
   if (viewName === 'horarios') setTimeout(initOwnerLocationMap, 100);
@@ -1352,6 +1363,7 @@ function initOwnerDashboard() {
   document.getElementById('edit-owner-shop-address').value = shop.address;
 
   renderOwnerAppointments();
+  renderOwnerQueue();
   renderOwnerStaff();
   renderOwnerServices();
   renderOwnerTimeSlots();
@@ -1858,4 +1870,187 @@ function saveOwnerLocation() {
   setLocationStatus('Ubicación guardada.');
   renderOwnerSummary();
   showToast('Ubicación del local guardada', 'success');
+}
+
+// ==========================================================
+// 10. DIRECTORIO DE LOCALES: PERFIL DEL NEGOCIO  (Brayan)
+// ==========================================================
+const DEFAULT_SHOP_PHOTOS = {
+  barberia: [
+    'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=1000&q=80'
+  ],
+  salon: [
+    'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=1000&q=80'
+  ]
+};
+
+function getShopPhotos(shop) {
+  if (Array.isArray(shop.photos) && shop.photos.length) return shop.photos;
+  return DEFAULT_SHOP_PHOTOS[shop.category] || DEFAULT_SHOP_PHOTOS.barberia;
+}
+
+function renderStarsHtml(rating) {
+  const r = Math.max(0, Math.min(5, Number(rating) || 0));
+  let html = '';
+  for (let i = 1; i <= 5; i++) {
+    const icon = r >= i - 0.25 ? 'bi-star-fill' : r >= i - 0.75 ? 'bi-star-half' : 'bi-star';
+    html += `<i class="bi ${icon} text-warning"></i>`;
+  }
+  return html;
+}
+
+function getShopOpenState(shop) {
+  const bounds = getShopWorkBounds(shop);
+  if (!bounds) return { hoursLabel: 'Horario no definido', isOpen: null };
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return {
+    hoursLabel: `${bounds.openLabel} – ${bounds.closeLabel}`,
+    isOpen: nowMin >= bounds.openMin && nowMin <= bounds.closeMin
+  };
+}
+
+function openShopProfile(shopId) {
+  const shop = getShopsData().find(s => s.id === shopId);
+  if (!shop) return;
+
+  const photos = getShopPhotos(shop);
+  const fallbackStyle = 'background:linear-gradient(135deg,#1f2937,#4b5563);height:260px;';
+  document.getElementById('shop-profile-gallery').innerHTML = `
+    <div class="carousel-inner rounded-4 overflow-hidden">
+      ${photos.map((url, i) => `
+        <div class="carousel-item ${i === 0 ? 'active' : ''}">
+          <img src="${esc(url)}" class="d-block w-100 object-fit-cover" style="height:260px;" alt="Trabajo ${i + 1} de ${esc(shop.name)}"
+               onerror="this.removeAttribute('src');this.style.cssText='${fallbackStyle}'">
+        </div>`).join('')}
+    </div>
+    ${photos.length > 1 ? `
+      <button class="carousel-control-prev" type="button" data-bs-target="#shop-profile-gallery" data-bs-slide="prev"><span class="carousel-control-prev-icon"></span></button>
+      <button class="carousel-control-next" type="button" data-bs-target="#shop-profile-gallery" data-bs-slide="next"><span class="carousel-control-next-icon"></span></button>` : ''}
+  `;
+
+  document.getElementById('shop-profile-category').textContent = shop.category === 'barberia' ? 'Barbería' : 'Salón de Belleza';
+  document.getElementById('shop-profile-name').textContent = shop.name;
+  document.getElementById('shop-profile-stars').innerHTML =
+    `${renderStarsHtml(shop.rating)} <span class="fw-bold ms-1">${esc(shop.rating)}</span> <span class="text-body-secondary">(${esc(shop.reviewsCount)} valoraciones)</span>`;
+  document.getElementById('shop-profile-address').textContent = shop.address;
+  document.getElementById('shop-profile-code').textContent = shop.code;
+
+  const open = getShopOpenState(shop);
+  document.getElementById('shop-profile-hours').innerHTML = `${esc(open.hoursLabel)} ` +
+    (open.isOpen === null ? '' : open.isOpen
+      ? '<span class="badge text-bg-success rounded-pill ms-1">Abierto ahora</span>'
+      : '<span class="badge text-bg-secondary rounded-pill ms-1">Cerrado</span>');
+
+  const staffBox = document.getElementById('shop-profile-staff');
+  staffBox.innerHTML = shop.staff.length ? shop.staff.map(st => {
+    const meta = getStaffLiveState(shop, st);
+    return `
+      <div class="ut-select-box d-flex justify-content-between align-items-center gap-2">
+        <div class="min-w-0">
+          <div class="fw-bold small text-truncate">${esc(st.name)}</div>
+          <small class="text-body-secondary">${esc(st.role)}</small>
+        </div>
+        <span class="badge ${meta.badgeClass} rounded-pill flex-shrink-0" style="font-size:0.65rem;">${esc(meta.label)}</span>
+      </div>`;
+  }).join('') : '<small class="text-body-secondary">Este local aún no registra barberos.</small>';
+
+  document.getElementById('shop-profile-services').innerHTML = shop.services.length ? shop.services.map(sv => `
+    <div class="d-flex justify-content-between small py-1 border-bottom">
+      <span>${esc(sv.name)} <span class="text-body-secondary">· ${esc(sv.duration)} min</span></span>
+      <strong>$${Number(sv.price).toLocaleString('es-CO')}</strong>
+    </div>`).join('') : '<small class="text-body-secondary">Sin servicios publicados.</small>';
+
+  document.getElementById('shop-profile-book-btn').onclick = () => {
+    bootstrap.Modal.getInstance(document.getElementById('shopProfileModal'))?.hide();
+    selectShopForBooking(shop.id, true);
+  };
+
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('shopProfileModal')).show();
+}
+
+// ==========================================================
+// 11. DASHBOARD DEL BARBERO: COLA EN VIVO  (Brayan)
+// ==========================================================
+function getOwnerTodayQueue(shop) {
+  const todayStr = formatDateISO(new Date());
+  return getAppointmentsData()
+    .filter(a => a.shopId === shop.id && a.dateStr === todayStr && isAppointmentActive(a))
+    .sort((a, b) => slotToMinutes(a.timeSlot) - slotToMinutes(b.timeSlot));
+}
+
+function renderOwnerQueue() {
+  const box = document.getElementById('queue-list');
+  if (!box) return;
+  const shop = getOwnerShop();
+  if (!shop) return;
+
+  const queue = getOwnerTodayQueue(shop);
+  const current = queue.find(a => a.status === 'En atención');
+  const waiting = queue.filter(a => a.status !== 'En atención');
+
+  document.getElementById('queue-waiting-count').textContent = waiting.length;
+  const callBtn = document.getElementById('queue-call-next-btn');
+  callBtn.disabled = !waiting.length || !!current;
+  callBtn.title = current ? 'Finaliza la atención actual para llamar al siguiente' : '';
+
+  document.getElementById('queue-current').innerHTML = current ? `
+    <div class="alert alert-success rounded-4 d-flex justify-content-between align-items-center gap-3 flex-wrap mb-0">
+      <div>
+        <small class="text-uppercase fw-semibold d-block" style="font-size:0.68rem;">Atendiendo ahora</small>
+        <strong>${esc(current.clientName)}</strong>
+        <small class="d-block">${esc(current.serviceName)} · ${esc(current.staffName)}</small>
+      </div>
+      <button onclick="finishCurrentTurn('${esc(current.id)}')" class="btn btn-dark btn-sm rounded-pill px-3">Finalizar atención</button>
+    </div>` : '';
+
+  if (!waiting.length) {
+    box.innerHTML = `<div class="text-center text-body-secondary small py-4">${current ? 'No hay más clientes en espera.' : 'No hay clientes en espera para hoy.'}</div>`;
+    return;
+  }
+  box.innerHTML = waiting.map((a, i) => `
+    <div class="ut-select-box d-flex align-items-center gap-3 ${i === 0 && !current ? 'active' : ''}">
+      <div class="text-center flex-shrink-0" style="min-width:56px;">
+        <div class="fw-bold">#${String(i + 1).padStart(2, '0')}</div>
+        <small class="text-body-secondary">${esc(a.timeSlot)}</small>
+      </div>
+      <div class="flex-grow-1 min-w-0">
+        <div class="fw-bold small text-truncate">${esc(a.clientName)}</div>
+        <small class="text-body-secondary">${esc(a.serviceName)} · ${esc(a.staffName)}</small>
+      </div>
+      ${i === 0 && !current ? '<span class="ut-tag">Siguiente</span>' : ''}
+    </div>`).join('');
+}
+
+function callNextTurn() {
+  const shop = getOwnerShop();
+  if (!shop) return;
+  const queue = getOwnerTodayQueue(shop);
+  if (queue.some(a => a.status === 'En atención')) {
+    showToast('Finaliza la atención actual antes de llamar al siguiente', 'error');
+    return;
+  }
+  const next = queue[0];
+  if (!next) {
+    showToast('No hay clientes en espera', 'info');
+    return;
+  }
+  const all = getAppointmentsData();
+  const target = all.find(a => a.id === next.id);
+  target.status = 'En atención';
+  target.calledAt = new Date().toISOString();
+  saveAppointmentsData(all);
+  renderOwnerQueue();
+  renderOwnerSummary();
+  renderOwnerAppointments();
+  showToast(`Llamaste a ${next.clientName}`, 'success');
+}
+
+function finishCurrentTurn(aptId) {
+  completeOwnerAppointment(aptId);
+  renderOwnerQueue();
 }
