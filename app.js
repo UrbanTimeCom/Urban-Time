@@ -131,8 +131,47 @@ function saveShopsData(shops) {
   localStorage.setItem('urbantime_shops_v2', JSON.stringify(shops));
 }
 
+function getAppointmentTiming(apt) {
+  const startMin = slotToMinutes(apt.timeSlot);
+  const duration = Number(apt.duration || 30);
+  return { startMin, endMin: startMin + duration };
+}
+
+function isAppointmentActive(apt) {
+  return apt && apt.status !== 'Cancelada' && apt.status !== 'Atendido';
+}
+
 function getAppointmentsData() {
-  return JSON.parse(localStorage.getItem('urbantime_appointments_db') || '[]');
+  const raw = JSON.parse(localStorage.getItem('urbantime_appointments_db') || '[]');
+  const now = new Date();
+  const todayStr = formatDateISO(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const autoCleanupGraceMin = 15;
+  let changed = false;
+
+  const list = raw.filter(apt => {
+    if (!apt || !apt.dateStr || !apt.timeSlot) return true;
+    const { endMin } = getAppointmentTiming(apt);
+
+    // Elimina citas pasadas de días anteriores o ya finalizadas hace más de 15 min
+    const isPastDay = apt.dateStr < todayStr;
+    const isOldToday = apt.dateStr === todayStr && nowMin >= endMin + autoCleanupGraceMin;
+    if (isPastDay || isOldToday) {
+      changed = true;
+      return false;
+    }
+
+    // Si acaba de terminar hoy y nadie la marcó como atendida, pasa a Cancelada brevemente antes de limpiarse
+    if (isAppointmentActive(apt) && apt.dateStr === todayStr && nowMin >= endMin) {
+      apt.status = 'Cancelada';
+      apt.cancelReason = 'No asistió';
+      changed = true;
+    }
+    return true;
+  });
+
+  if (changed) saveAppointmentsData(list);
+  return list;
 }
 
 function saveAppointmentsData(list) {
@@ -166,10 +205,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!document.getElementById('client-view-reservar')?.classList.contains('d-none')) {
       renderBookingOptions();
     }
+    if (!document.getElementById('cli-col-citas')?.classList.contains('d-none')) {
+      renderClientAppointments();
+    }
+    if (!document.getElementById('owner-view-resumen')?.classList.contains('d-none')) {
+      renderOwnerSummary();
+    }
+    if (!document.getElementById('owner-view-agenda')?.classList.contains('d-none')) {
+      renderOwnerAppointments();
+    }
     if (!document.getElementById('owner-view-equipo')?.classList.contains('d-none')) {
       renderOwnerStaff();
     }
-  }, 30000);
+  }, 10000);
 });
 
 // ------------------------------------------
@@ -419,6 +467,9 @@ function switchClientView(viewName) {
         clientMap.invalidateSize();
       }
     }, 150);
+  } else if (viewName === 'reservar') {
+    renderBookingOptions();
+    updateBookingSummary();
   } else if (viewName === 'citas') {
     renderClientAppointments();
   }
@@ -708,6 +759,7 @@ function selectShopForBooking(shopId, switchView = true) {
 
 function renderBookingOptions() {
   if (!selectedShop) return;
+  selectedShop = getShopsData().find(s => s.id === selectedShop.id) || selectedShop;
 
   document.getElementById('booking-services-list').innerHTML = selectedShop.services.map(sv => `
     <div class="col-md-6">
@@ -735,6 +787,7 @@ function renderBookingOptions() {
             <span class="badge ${stMeta.badgeClass} rounded-pill flex-shrink-0" style="font-size: 0.65rem;">${stMeta.label}</span>
           </div>
           <small class="text-body-secondary d-block">${esc(st.role)}</small>
+          ${stMeta.inService ? `<small class="text-warning-emphasis d-block mt-1 fw-medium" style="font-size: 0.72rem;">En corte (${esc(stMeta.serviceName)}) · ${formatRemainingMinutes(stMeta.remainingMin)} (libre ${stMeta.freeAtLabel})</small>` : ''}
         </div>
       </div>
     </div>
@@ -792,6 +845,10 @@ function formatMinutesToSlot(totalMinutes) {
   return format24hToSlot(`${String(h24).padStart(2, '0')}:${String(min).padStart(2, '0')}`);
 }
 
+function formatRemainingMinutes(min) {
+  return min === 1 ? 'falta 1 min' : `faltan ${min} min`;
+}
+
 function getStaffStatusMeta(status) {
   if (status === 'ocupado') return { code: 'ocupado', label: 'Ocupado', badgeClass: 'text-bg-warning' };
   if (status === 'ausente') return { code: 'ausente', label: 'No está en el local', badgeClass: 'text-bg-secondary' };
@@ -807,7 +864,7 @@ function getStaffLiveState(shop, staff) {
     const todayStr = formatDateISO(now);
     const nowMin = now.getHours() * 60 + now.getMinutes();
     const activeApt = getAppointmentsData().find(a => {
-      if (a.shopId !== shop.id || a.staffId !== staff.id || a.dateStr !== todayStr) return false;
+      if (!isAppointmentActive(a) || a.shopId !== shop.id || a.staffId !== staff.id || a.dateStr !== todayStr) return false;
       const startMin = slotToMinutes(a.timeSlot);
       const endMin = startMin + Number(a.duration || 30);
       return nowMin >= startMin && nowMin < endMin;
@@ -824,7 +881,7 @@ function getStaffLiveState(shop, staff) {
         freeAtLabel: formatMinutesToSlot(endMin),
         serviceName: activeApt.serviceName,
         duration: dur,
-        label: `Ocupado (${remainingMin} min)`,
+        label: `Ocupado · ${formatRemainingMinutes(remainingMin)}`,
         badgeClass: 'text-bg-warning'
       };
     }
@@ -887,7 +944,7 @@ function renderStaffStatusNotice(shop, staff) {
   }
   if (live.inService) {
     box.className = 'alert alert-warning py-2 px-3 rounded-4 small mt-3 mb-0';
-    box.textContent = `${staff.name} está ocupado en un servicio (${live.serviceName} · ${live.duration} min). Se desocupa en ${live.remainingMin} min (aprox. ${live.freeAtLabel}); puedes agendar desde esa hora o con otro especialista.`;
+    box.textContent = `${staff.name} está ocupado en un corte (${live.serviceName} · ${live.duration} min). Le ${formatRemainingMinutes(live.remainingMin)} para terminar (libre aprox. ${live.freeAtLabel}); puedes agendar desde esa hora o con otro especialista.`;
     return;
   }
   if (live.code === 'ocupado') {
@@ -951,7 +1008,7 @@ function hasAppointmentCollision(shopId, staffId, dateStr, timeSlot, durationMin
   const startNew = slotToMinutes(timeSlot);
   const endNew = startNew + Number(durationMinutes || 30);
   return getAppointmentsData().some(a => {
-    if (a.shopId !== shopId || a.staffId !== staffId || a.dateStr !== dateStr) return false;
+    if (!isAppointmentActive(a) || a.shopId !== shopId || a.staffId !== staffId || a.dateStr !== dateStr) return false;
     const startExisting = slotToMinutes(a.timeSlot);
     const endExisting = startExisting + Number(a.duration || 30);
     return startNew < endExisting && startExisting < endNew;
@@ -1133,20 +1190,26 @@ function renderClientAppointments() {
     return;
   }
 
-  tbody.innerHTML = myApts.map(apt => `
+  tbody.innerHTML = myApts.map(apt => {
+    const isCancelled = apt.status === 'Cancelada';
+    return `
     <tr>
       <td>
         <div class="fw-bold">${esc(apt.shopName)}</div>
         <small class="text-body-secondary">${esc(apt.serviceName)}</small>
       </td>
       <td>${esc(apt.staffName)}</td>
-      <td><span class="ut-tag">${apt.dateStr} · ${apt.timeSlot}</span></td>
+      <td>
+        <span class="ut-tag">${apt.dateStr} · ${apt.timeSlot}</span>
+        ${isCancelled ? `<span class="badge text-bg-danger rounded-pill ms-1" style="font-size: 0.68rem;">Cancelada</span>` : ''}
+      </td>
       <td class="text-end">
         <button onclick="openRatingModal('${apt.shopId}')" class="btn btn-outline-secondary btn-sm rounded-pill px-3 me-1">Calificar</button>
-        <button onclick="cancelClientAppointment('${apt.id}')" class="btn btn-outline-danger btn-sm rounded-pill px-3">Cancelar</button>
+        <button onclick="cancelClientAppointment('${apt.id}')" class="btn btn-outline-danger btn-sm rounded-pill px-3">${isCancelled ? 'Quitar' : 'Cancelar'}</button>
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function cancelClientAppointment(aptId) {
@@ -1204,6 +1267,8 @@ function switchOwnerView(viewName) {
     b.className = `btn btn-sm rounded-pill px-3 flex-shrink-0 ${b.dataset.view === viewName ? 'btn-dark' : 'btn-outline-secondary'}`;
   });
   if (viewName === 'resumen') renderOwnerSummary();
+  if (viewName === 'agenda') renderOwnerAppointments();
+  if (viewName === 'equipo') renderOwnerStaff();
   if (viewName === 'horarios') setTimeout(initOwnerLocationMap, 100);
 }
 
@@ -1314,8 +1379,10 @@ function copyShopCode() {
 
 function renderOwnerAppointments() {
   const shop = getOwnerShop();
+  if (!shop) return;
   const apts = getAppointmentsData().filter(a => a.shopId === shop.id);
-  document.getElementById('metric-total-citas').textContent = apts.length;
+  const activeCount = apts.filter(isAppointmentActive).length;
+  document.getElementById('metric-total-citas').textContent = activeCount;
   document.getElementById('metric-shop-rating').textContent = `${shop.rating}`;
 
   const tbody = document.getElementById('owner-appointments-table');
@@ -1324,24 +1391,59 @@ function renderOwnerAppointments() {
     return;
   }
 
-  tbody.innerHTML = apts.map(apt => `
+  const now = new Date();
+  const todayStr = formatDateISO(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  tbody.innerHTML = apts.map(apt => {
+    const { startMin, endMin } = getAppointmentTiming(apt);
+    const isInProgress = isAppointmentActive(apt) && apt.dateStr === todayStr && nowMin >= startMin && nowMin < endMin;
+    let statusCell = '';
+    if (apt.status === 'Cancelada') {
+      statusCell = `
+        <div class="d-inline-flex align-items-center gap-2">
+          <span class="badge text-bg-danger rounded-pill px-3 py-2">Cancelada</span>
+          <button onclick="removeOwnerAppointment('${apt.id}')" class="btn btn-outline-secondary btn-sm rounded-circle" title="Quitar de la lista"><i class="bi bi-x"></i></button>
+        </div>
+        <small class="d-block text-body-secondary mt-1" style="font-size: 0.7rem;">${esc(apt.cancelReason || 'No asistió')}</small>
+      `;
+    } else if (apt.status === 'Atendido') {
+      statusCell = `<span class="badge text-bg-success rounded-pill px-3 py-2">Atendido</span>`;
+    } else {
+      const remMin = Math.max(1, endMin - nowMin);
+      statusCell = `
+        <div class="d-inline-flex align-items-center gap-2">
+          ${isInProgress ? `<span class="badge text-bg-warning rounded-pill">En curso · ${formatRemainingMinutes(remMin)}</span>` : ''}
+          <button onclick="completeOwnerAppointment('${apt.id}')" class="btn btn-ut-dark btn-sm">Atendido</button>
+        </div>
+      `;
+    }
+    return `
     <tr>
       <td class="fw-bold">${esc(apt.clientName)}</td>
       <td>${esc(apt.serviceName)}</td>
       <td>${esc(apt.staffName)}</td>
       <td><span class="ut-tag">${apt.dateStr} · ${apt.timeSlot}</span></td>
       <td>$${Number(apt.price).toLocaleString()}</td>
-      <td class="text-end">
-        <button onclick="completeOwnerAppointment('${apt.id}')" class="btn btn-ut-dark btn-sm">Atendido</button>
-      </td>
+      <td class="text-end">${statusCell}</td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
+}
+
+function removeOwnerAppointment(aptId) {
+  saveAppointmentsData(getAppointmentsData().filter(a => a.id !== aptId));
+  renderOwnerAppointments();
+  renderOwnerSummary();
+  renderOwnerStaff();
+  showToast("Cita eliminada del historial", "info");
 }
 
 function completeOwnerAppointment(aptId) {
   saveAppointmentsData(getAppointmentsData().filter(a => a.id !== aptId));
   renderOwnerAppointments();
   renderOwnerSummary();
+  renderOwnerStaff();
   showToast("Turno completado", "success");
 }
 
@@ -1362,7 +1464,7 @@ function renderOwnerStaff() {
               <span class="badge ${meta.badgeClass} rounded-pill" style="font-size: 0.65rem;">${meta.label}</span>
             </div>
             <small class="text-body-secondary">${esc(st.role)}</small>
-            ${meta.inService ? `<small class="text-warning-emphasis d-block mt-1" style="font-size: 0.72rem;">En corte: ${esc(meta.serviceName)} · libre en ${meta.remainingMin} min</small>` : ''}
+            ${meta.inService ? `<small class="text-warning-emphasis d-block mt-1" style="font-size: 0.72rem;">En corte: ${esc(meta.serviceName)} (${meta.duration} min) · ${formatRemainingMinutes(meta.remainingMin)} · libre ${meta.freeAtLabel}</small>` : ''}
           </div>
           <button onclick="removeStaffMember('${st.id}')" class="btn btn-outline-danger btn-sm rounded-circle flex-shrink-0" title="Eliminar"><i class="bi bi-x"></i></button>
         </div>
@@ -1611,7 +1713,7 @@ function renderOwnerSummary() {
   const session = JSON.parse(localStorage.getItem('urbantime_user_session') || '{}');
   const now = new Date();
   const todayStr = formatDateISO(now);
-  const all = getAppointmentsData().filter(a => a.shopId === shop.id);
+  const all = getAppointmentsData().filter(a => a.shopId === shop.id && isAppointmentActive(a));
   const today = all.filter(a => a.dateStr === todayStr);
 
   const hour = now.getHours();
