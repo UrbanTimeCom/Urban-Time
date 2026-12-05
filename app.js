@@ -322,7 +322,7 @@ function handleEmailAuth(event) {
     return;
   }
 
-  if (typeof SUPABASE_URL !== 'undefined' && SUPABASE_URL !== 'https://TU-PROYECTO.supabase.co' && typeof authRealEmail === 'function') {
+  if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof authRealEmail === 'function') {
     authRealEmail(email, password, isRegisterMode, currentRole, name);
     return;
   }
@@ -339,7 +339,7 @@ function handleEmailAuth(event) {
 }
 
 function handleOAuthLogin(provider) {
-  if (typeof SUPABASE_URL !== 'undefined' && SUPABASE_URL !== 'https://TU-PROYECTO.supabase.co' && typeof loginRealOAuth === 'function') {
+  if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof loginRealOAuth === 'function') {
     loginRealOAuth(provider);
     return;
   }
@@ -380,6 +380,7 @@ function enterMode(mode) {
   const session = JSON.parse(localStorage.getItem('urbantime_user_session') || '{}');
   session.role = mode;
   localStorage.setItem('urbantime_user_session', JSON.stringify(session));
+  if (typeof syncProfileReal === 'function') syncProfileReal({ role: mode });
   applyMode(session);
 }
 
@@ -429,6 +430,7 @@ function checkExistingSession() {
 }
 
 function handleLogout() {
+  if (typeof logoutReal === 'function') logoutReal();
   localStorage.removeItem('urbantime_user_session');
   document.getElementById('dashboard-screen').classList.add('hidden');
   document.getElementById('mode-screen').classList.add('hidden');
@@ -1184,6 +1186,9 @@ function saveClientProfile(event) {
   session.phone = document.getElementById('edit-client-phone').value.trim();
   session.notes = document.getElementById('edit-client-notes').value.trim();
   localStorage.setItem('urbantime_user_session', JSON.stringify(session));
+  if (typeof syncProfileReal === 'function') {
+    syncProfileReal({ name: session.name, phone: session.phone, notes: session.notes });
+  }
 
   document.getElementById('topbar-user-name').textContent = session.name;
   showToast("Perfil actualizado correctamente", "success");
@@ -1668,10 +1673,14 @@ function togglePasswordVisibility(inputId, iconId) {
 
 function openForgotModal() { document.getElementById('forgot-modal').classList.remove('hidden'); }
 function closeForgotModal() { document.getElementById('forgot-modal').classList.add('hidden'); }
-function handleForgotSubmit(event) {
+async function handleForgotSubmit(event) {
   event.preventDefault();
-  const email = document.getElementById('forgot-email-input').value;
+  const email = document.getElementById('forgot-email-input').value.trim();
   closeForgotModal();
+  if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof resetPasswordReal === 'function') {
+    await resetPasswordReal(email);
+    return;
+  }
   showToast(`Enlace enviado a ${email}`, "success");
 }
 

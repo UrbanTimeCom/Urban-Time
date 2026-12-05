@@ -313,11 +313,12 @@ html, body {
 .btn-main:active { transform: scale(0.98); }
 
 .btn-facebook {
-  height: 2.25rem;
+  width: 100%;
+  height: 2.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
   background: rgba(24,119,242,0.1);
   color: #1877F2;
   border: 1px solid rgba(24,119,242,0.2);
@@ -328,25 +329,7 @@ html, body {
   transition: all 0.15s;
 }
 .btn-facebook:hover  { background: rgba(24,119,242,0.18); }
-.btn-facebook:active { transform: scale(0.97); }
-
-.btn-apple {
-  height: 2.25rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  background: var(--asfalto);
-  color: white;
-  border: none;
-  border-radius: 0.75rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.btn-apple:hover  { background: var(--pizarra); }
-.btn-apple:active { transform: scale(0.97); }
+.btn-facebook:active { transform: scale(0.98); }
 
 /* ============================================================
    SEPARADOR
@@ -508,7 +491,7 @@ html, body {
    ============================================================ */
 .social-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 0.5rem;
 }
 
