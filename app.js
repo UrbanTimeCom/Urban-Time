@@ -363,8 +363,16 @@ function saveSessionAndEnter(session, skipHub = false) {
   stopCarousel();
   localStorage.setItem('urbantime_user_session', JSON.stringify(session));
   document.getElementById('auth-main-container').classList.add('hidden');
-  if (skipHub && (session.role === 'cliente' || session.role === 'negocio')) applyMode(session);
-  else showModeHub();
+  if (skipHub && (session.role === 'cliente' || session.role === 'negocio')) {
+    const key = `${session.id || session.email}:${session.role}`;
+    const dashboardVisible = !document.getElementById('dashboard-screen').classList.contains('hidden');
+    if (dashboardVisible && window.__utActiveWorkspaceKey === key) return;
+    window.__utActiveWorkspaceKey = key;
+    applyMode(session);
+  } else {
+    window.__utActiveWorkspaceKey = null;
+    showModeHub();
+  }
 }
 
 function showModeHub() {
@@ -420,6 +428,8 @@ function goHomeWorkspace() {
 }
 
 function checkExistingSession() {
+  const url = window.location.search + window.location.hash;
+  if (/[?#&](code|access_token|error|type=recovery)=/i.test(url)) return;
   const saved = localStorage.getItem('urbantime_user_session');
   if (saved) {
     try {
@@ -431,6 +441,7 @@ function checkExistingSession() {
 
 function handleLogout() {
   if (typeof logoutReal === 'function') logoutReal();
+  window.__utActiveWorkspaceKey = null;
   localStorage.removeItem('urbantime_user_session');
   document.getElementById('dashboard-screen').classList.add('hidden');
   document.getElementById('mode-screen').classList.add('hidden');

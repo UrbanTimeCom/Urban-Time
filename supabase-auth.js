@@ -256,10 +256,27 @@ async function logoutReal() {
   }
 }
 
+function cleanAuthUrlParams() {
+  if (!window.history?.replaceState) return;
+  const cleanUrl = window.location.pathname;
+  window.history.replaceState({}, document.title, cleanUrl);
+}
+
 /**
  * Escuchar cambios de sesión después de que el DOM y app.js hayan cargado
  */
 window.addEventListener('DOMContentLoaded', () => {
+  // Mostrar errores si el usuario canceló o falló la redirección OAuth
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const oauthError = searchParams.get('error') || hashParams.get('error');
+  const oauthDesc = searchParams.get('error_description') || hashParams.get('error_description');
+  if (oauthError || oauthDesc) {
+    const isCancel = String(oauthError).toLowerCase() === 'access_denied';
+    showToast(isCancel ? 'Inicio de sesión cancelado.' : (oauthDesc || 'No se pudo completar el inicio de sesión.'), 'error');
+    cleanAuthUrlParams();
+  }
+
   if (!supabaseClient) return;
 
   let handlingAuthEvent = false;
@@ -289,6 +306,10 @@ window.addEventListener('DOMContentLoaded', () => {
           existing.role || 'cliente'
         );
         saveSessionAndEnter(sessionPayload, alreadyInWorkspace);
+
+        if (/[?#&](code|access_token|refresh_token)=/i.test(window.location.search + window.location.hash)) {
+          cleanAuthUrlParams();
+        }
       } finally {
         setTimeout(() => { handlingAuthEvent = false; }, 1000);
       }
